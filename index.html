@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>RUDRA CODE STUDIO — Live IDE with Cloud & Preview</title>
+  
+  <!-- CodeMirror Core & Addons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/theme/dracula.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/theme/ambiance.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/addon/dialog/dialog.min.css">
+  
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none; /* Avoid accidental selection on buttons, but text editing works */
+    }
+    
+    :root {
+      --bg: #0f0f1a;
+      --panel: #161625;
+      --accent: #bd93f9;
+      --neon: #9d4edd;
+      --text: #f8f8f2;
+      --danger: #ff5555;
+      --success: #50fa7b;
+      --border-glow: rgba(157, 78, 221, 0.4);
+    }
+    
+    .light-theme {
+      --bg: #f5f5fa;
+      --panel: #ffffff;
+      --accent: #6200ee;
+      --neon: #3700b3;
+      --text: #1e1e2f;
+      --danger: #d32f2f;
+      --success: #2e7d32;
+      --border-glow: #b39ddb;
+    }
+    
+    body {
+      height: 100vh;
+      background: var(--bg);
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      color: var(--text);
+      overflow: hidden;
+      transition: background 0.2s ease;
+    }
+    
+    /* Main App Layout */
+    .app-container {
+      display: flex;
+      height: 100vh;
+      flex-direction: column;
+      background: var(--bg);
+    }
+    
+    /* Top Navigation */
+    .nav-bar {
+      background: var(--panel);
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 2px solid var(--neon);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+      backdrop-filter: blur(2px);
+      box-shadow: 0 2px 12px rgba(0,0,0,0.2);
+    }
+    
+    .project-info {
+      flex-grow: 1;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    
+    input, select {
+      padding: 6px 12px;
+      border-radius: 32px;
+      border: 1px solid #444;
+      background: #21222c;
+      color: white;
+      outline: none;
+      font-size: 0.85rem;
+      font-family: monospace;
+      transition: 0.15s;
+    }
+    
+    .light-theme input, .light-theme select {
+      background: #fff;
+      color: #000;
+      border: 1px solid #ccc;
+    }
+    
+    input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--border-glow);
+    }
+    
+    .btn {
+      background: #2d2f3f;
+      border: 1px solid #5a5e7c;
+      color: white;
+      padding: 6px 12px;
+      border-radius: 32px;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+      font-size: 0.75rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    
+    .btn:hover {
+      background: var(--neon);
+      border-color: var(--accent);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    }
+    
+    .btn-save {
+      background: var(--success);
+      color: #1e1e2f;
+      border: none;
+      font-weight: bold;
+    }
+    
+    .btn-danger {
+      background: var(--danger);
+      border: none;
+    }
+    
+    /* Sidebar (Project Cloud Explorer) */
+    #projectList {
+      position: fixed;
+      left: -320px;
+      top: 0;
+      bottom: 0;
+      width: 300px;
+      background: var(--panel);
+      transition: 0.25s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+      z-index: 1500;
+      border-right: 3px solid var(--neon);
+      padding: 20px;
+      overflow-y: auto;
+      backdrop-filter: blur(12px);
+      box-shadow: 6px 0 24px rgba(0,0,0,0.5);
+    }
+    
+    #projectList.active {
+      left: 0;
+    }
+    
+    .project-item {
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      background: #25253a;
+      border-radius: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      transition: 0.1s;
+      border: 1px solid transparent;
+    }
+    
+    .project-item:hover {
+      background: #32324b;
+      border-color: var(--accent);
+      transform: scale(0.98);
+    }
+    
+    /* Editor Core */
+    .main-layout {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+    
+    .toolbar {
+      padding: 8px 12px;
+      background: #1a1b2a;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+      align-items: center;
+      border-bottom: 1px solid #2d2f3f;
+    }
+    
+    /* CodeMirror full dynamic height */
+    .CodeMirror {
+      flex: 1;
+      font-size: 14px;
+      height: 100% !important;
+      min-height: 0;
+      font-family: 'Fira Code', 'Cascadia Code', monospace;
+    }
+    
+    .CodeMirror-scroll {
+      overflow-y: auto !important;
+      overflow-x: auto !important;
+      padding-bottom: 20px;
+    }
+    
+    /* Status and symbol bars */
+    .status-bar {
+      background: #11111c;
+      padding: 6px 20px;
+      font-size: 0.7rem;
+      display: flex;
+      justify-content: space-between;
+      border-top: 1px solid var(--neon);
+      flex-shrink: 0;
+      font-weight: 500;
+    }
+    
+    .symbol-bar {
+      background: #13131f;
+      padding: 8px 12px;
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      flex-shrink: 0;
+      border-top: 1px solid #2c2e42;
+      scrollbar-width: thin;
+    }
+    
+    .sym-btn {
+      min-width: 42px;
+      height: 40px;
+      background: #25263b;
+      border: 1px solid #494e6b;
+      color: white;
+      border-radius: 16px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 1.2rem;
+      transition: 0.1s;
+    }
+    
+    .sym-btn:hover {
+      background: var(--accent);
+      transform: scale(0.95);
+    }
+    
+    /* Live Preview Modal (Real Execution) */
+    #previewModal {
+      position: fixed;
+      inset: 0;
+      background: #0a0a12ee;
+      backdrop-filter: blur(6px);
+      z-index: 3000;
+      display: none;
+      flex-direction: column;
+      animation: fadeIn 0.2s;
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; backdrop-filter: blur(0);}
+      to { opacity: 1; backdrop-filter: blur(6px);}
+    }
+    
+    .preview-header {
+      background: #1e1f2c;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid var(--neon);
+    }
+    
+    iframe {
+      flex: 1;
+      border: none;
+      background: white;
+      width: 100%;
+    }
+    
+    #loginOverlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 8, 18, 0.98);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+      backdrop-filter: blur(12px);
+    }
+    
+    .glass-card {
+      background: var(--panel);
+      padding: 2.5rem;
+      border-radius: 48px;
+      border: 1px solid var(--neon);
+      width: 90%;
+      max-width: 380px;
+      text-align: center;
+      box-shadow: 0 25px 40px rgba(0,0,0,0.5);
+    }
+    
+    .badge-live {
+      background: #50fa7b20;
+      border-radius: 40px;
+      padding: 4px 12px;
+      font-size: 11px;
+      font-weight: bold;
+      color: #50fa7b;
+    }
+  </style>
+</head>
+<body>
+
+<div id="loginOverlay">
+  <div class="glass-card">
+    <h2 style="color:var(--accent); margin-bottom: 8px;">⚡ RUDRA CODE STUDIO</h2>
+    <p style="margin-bottom: 16px; opacity:0.8;">Cloud-Powered Live IDE</p>
+    <input type="text" id="usernameInput" placeholder="Enter unique username" style="width: 100%; margin: 20px 0; padding: 12px; border-radius: 60px;">
+    <button class="btn" id="loginBtn" style="width:100%; justify-content: center; padding: 12px; font-size: 1rem;">🚀 ENTER WORKSPACE</button>
+  </div>
+</div>
+
+<div id="projectList">
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <h3 style="color: var(--accent);">☁️ MY PROJECTS</h3>
+    <button class="btn" onclick="toggleSidebar()">✖️</button>
+  </div>
+  <div id="projectsContainer" style="display: flex; flex-direction: column; gap: 8px;"></div>
+</div>
+
+<div class="app-container">
+  <div class="nav-bar">
+    <button class="btn" onclick="toggleSidebar()">📂 <span>Projects</span></button>
+    <div class="project-info">
+      <input type="text" id="projectName" value="my_app" style="width: 140px;">
+      <span id="userDisplay" style="color:var(--accent); font-size: 0.75rem; background: #00000030; padding: 4px 12px; border-radius: 40px;"></span>
+    </div>
+    <input type="color" id="colorPicker" title="Insert Color Code" style="width: 38px; height: 34px; border-radius: 20px; cursor: pointer;">
+    <button class="btn" onclick="toggleTheme()">🎨 Theme</button>
+    <button class="btn btn-save" id="saveBtn">💾 Save Cloud</button>
+    <button class="btn btn-danger" id="logoutBtn">🚪 Exit</button>
+  </div>
+
+  <div class="main-layout">
+    <div class="toolbar">
+      <button class="btn" onclick="createNewProject()">✨ New File</button>
+      <button class="btn" onclick="editor.undo()">↩️ Undo</button>
+      <button class="btn" onclick="editor.redo()">↪️ Redo</button>
+      <button class="btn" onclick="formatCode()">🧹 Format</button>
+      <button class="btn" onclick="copyAll()">📋 Copy</button>
+      <button class="btn" onclick="selectAll()">🔲 Select All</button>
+      <button class="btn" onclick="deleteAllCode()">🗑️ Clear</button>
+      <button class="btn" onclick="editor.execCommand('find')">🔍 Find/Replace</button>
+      <button class="btn" onclick="runLivePreview()" style="background: var(--success); color:#0a0a0a; font-weight: bold; margin-left: auto;">▶️ LIVE PREVIEW (RUN)</button>
+    </div>
+
+    <textarea id="code"></textarea>
+
+    <div class="symbol-bar" id="symbolBar"></div>
+
+    <div class="status-bar">
+      <div id="stats">📄 Lines: 1 | 🔤 Characters: 0 | 🔗 Assets: 0</div>
+      <div id="statusMsg" style="color: var(--success); display: flex; gap: 12px;">✅ Ready | Real-time Cloud</div>
+    </div>
+  </div>
+</div>
+
+<div id="previewModal">
+  <div class="preview-header">
+    <strong style="font-size: 1.2rem; display: flex; gap: 12px;">🌐 RUNTIME PREVIEW <span class="badge-live">LIVE EXECUTION</span></strong>
+    <button class="btn btn-danger" onclick="closePreview()">✖️ Close Preview</button>
+  </div>
+  <iframe id="previewFrame" sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals"></iframe>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/mode/xml/xml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/mode/javascript/javascript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/mode/css/css.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/mode/htmlmixed/htmlmixed.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/addon/search/search.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/addon/search/searchcursor.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/addon/dialog/dialog.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.14.7/beautify-html.min.js"></script>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/9.17.1/firebase-app.js";
+  import { getDatabase, ref, set, get, remove } from "https://www.gstatic.com/firebasejs/9.17.1/firebase-database.js";
+
+  // Firebase Config (stable)
+  const firebaseConfig = {
+    apiKey: "AIzaSyBjv193gNBhYKjXxk9Q4iHXqcVTHeD9IXM",
+    authDomain: "watch-1b375.firebaseapp.com",
+    databaseURL: "https://watch-1b375-default-rtdb.firebaseio.com",
+    projectId: "watch-1b375",
+    storageBucket: "watch-1b375.firebasestorage.app",
+    messagingSenderId: "963767546203",
+    appId: "1:963767546203:web:7788de1edf0a15c5a36a7e"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+  let currentUser = localStorage.getItem('rudra_ide_user');
+
+  // CodeMirror initialization
+  window.editor = CodeMirror.fromTextArea(document.getElementById('code'), {
+    lineNumbers: true,
+    theme: 'dracula',
+    mode: 'htmlmixed',
+    lineWrapping: true,
+    autoCloseTags: true,
+    autoCloseBrackets: true,
+    viewportMargin: Infinity,
+    extraKeys: { "Ctrl-S": () => saveProjectToCloud(), "Cmd-S": () => saveProjectToCloud() }
+  });
+  
+  // Default demo HTML with modern structure (real interactive)
+  const defaultHTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RUDRA LIVE APP</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: linear-gradient(145deg, #0b0b1a 0%, #1a1a2e 100%); font-family: 'Segoe UI', system-ui; display: flex; justify-content: center; align-items: center; min-height: 100vh; color: white; }
+    .card { background: rgba(20, 20, 40, 0.8); backdrop-filter: blur(12px); border-radius: 2rem; padding: 2rem; box-shadow: 0 20px 35px rgba(0,0,0,0.4); border: 1px solid #bd93f9; width: 90%; max-width: 600px; text-align: center; }
+    h1 { background: linear-gradient(135deg, #bd93f9, #50fa7b); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    button { background: #bd93f9; border: none; padding: 12px 24px; border-radius: 60px; font-weight: bold; margin-top: 20px; cursor: pointer; transition: transform 0.2s; }
+    button:hover { transform: scale(1.03); background: #ff79c6; }
+    p { margin-top: 20px; opacity: 0.9; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>⚡ RUDRA CODE STUDIO</h1>
+    <p>Live preview — full HTML/CSS/JS execution.</p>
+    <button id="magicBtn">✨ Click Me ✨</button>
+    <p id="message">Interactive Cloud IDE ready.</p>
+  </div>
+  <script>
+    document.getElementById('magicBtn')?.addEventListener('click', () => {
+      document.getElementById('message').innerHTML = '🎉 Dynamically updated! Works in real-time. 🚀';
+    });
+  <\/script>
+</body>
+</html>`;
+  
+  editor.setValue(defaultHTML);
+  
+  // Login & Session
+  window.onload = () => {
+    if(currentUser) startSession(currentUser);
+    else document.getElementById('loginOverlay').style.display = 'flex';
+    updateStats();
+    editor.on("change", () => updateStats());
+  };
+  
+  function startSession(user) {
+    currentUser = user;
+    localStorage.setItem('rudra_ide_user', user);
+    document.getElementById('userDisplay').innerHTML = `👤 ${user}`;
+    document.getElementById('loginOverlay').style.display = 'none';
+    loadUserProjects();
+    updateStatusMessage(`Welcome ${user} — cloud active`);
+  }
+  
+  document.getElementById('loginBtn').onclick = () => {
+    const user = document.getElementById('usernameInput').value.trim().toLowerCase();
+    if(user.length > 0) startSession(user);
+    else alert("Enter username");
+  };
+  
+  document.getElementById('logoutBtn').onclick = () => {
+    if(confirm("Logout and clear local session?")) { localStorage.removeItem('rudra_ide_user'); location.reload(); }
+  };
+  
+  // Core Cloud Functions
+  window.saveProjectToCloud = async () => {
+    const name = document.getElementById('projectName').value.trim();
+    if(!name) { alert("Project name required"); return; }
+    updateStatusMessage("Saving to cloud...");
+    try {
+      await set(ref(db, `users/${currentUser}/projects/${name}`), { 
+        code: editor.getValue(), 
+        timestamp: Date.now(),
+        lastModified: new Date().toISOString()
+      });
+      updateStatusMessage("✔️ Saved to Firebase!");
+      loadUserProjects();
+    } catch(e) { updateStatusMessage("❌ Save error", true); }
+  };
+  document.getElementById('saveBtn').onclick = window.saveProjectToCloud;
+  
+  window.deleteCloudProject = async (name) => {
+    if(confirm(`Delete "${name}" from cloud?`)) {
+      await remove(ref(db, `users/${currentUser}/projects/${name}`));
+      loadUserProjects();
+      updateStatusMessage(`🗑️ Deleted ${name}`);
+    }
+  };
+  
+  async function loadUserProjects() {
+    const snap = await get(ref(db, `users/${currentUser}/projects`));
+    const container = document.getElementById('projectsContainer');
+    container.innerHTML = "";
+    if(snap.exists()) {
+      const projects = snap.val();
+      Object.keys(projects).forEach(key => {
+        const div = document.createElement('div');
+        div.className = 'project-item';
+        div.innerHTML = `<div style="flex:1; font-weight:500;" onclick="openCloudProject('${key}')">📄 ${key}</div>
+                         <button class="btn btn-danger" style="padding:4px 10px;" onclick="deleteCloudProject('${key}')">🗑️</button>`;
+        container.appendChild(div);
+      });
+    } else {
+      container.innerHTML = "<p style='opacity:0.6; text-align:center;'>✨ No projects, create & save!</p>";
+    }
+  }
+  
+  window.openCloudProject = async (name) => {
+    const snap = await get(ref(db, `users/${currentUser}/projects/${name}`));
+    if(snap.exists()) {
+      editor.setValue(snap.val().code);
+      document.getElementById('projectName').value = name;
+      updateStatusMessage(`📂 Loaded: ${name}`);
+      toggleSidebar();
+    } else { alert("Project missing"); }
+  };
+  
+  // Helpers & Utilities
+  window.formatCode = () => {
+    const beautified = html_beautify(editor.getValue(), { indent_size: 2, wrap_line_length: 0 });
+    editor.setValue(beautified);
+    updateStatusMessage("✨ Code formatted");
+  };
+  window.copyAll = () => {
+    navigator.clipboard.writeText(editor.getValue());
+    updateStatusMessage("📋 Full code copied to clipboard");
+  };
+  window.selectAll = () => { editor.setSelection({line: 0, ch: 0}, {line: editor.lineCount(), ch: 0}); editor.focus(); };
+  window.deleteAllCode = () => { if(confirm("Clear entire editor?")) editor.setValue(""); updateStatusMessage("Cleared editor"); };
+  window.toggleTheme = () => {
+    const isDark = editor.getOption('theme') === 'dracula';
+    editor.setOption('theme', isDark ? 'ambiance' : 'dracula');
+    document.body.classList.toggle('light-theme');
+    updateStatusMessage(`Theme switched to ${isDark ? 'Light' : 'Dark'}`);
+  };
+  
+  // Enhanced Live Preview — real app execution
+  window.runLivePreview = () => {
+    const modal = document.getElementById('previewModal');
+    modal.style.display = 'flex';
+    const iframe = document.getElementById('previewFrame');
+    const codeContent = editor.getValue();
+    // Create a full document, ensure script errors are silent but functional
+    const docBlob = new Blob([codeContent], { type: 'text/html' });
+    const url = URL.createObjectURL(docBlob);
+    iframe.src = url;
+    // release memory after load revokes? but safe
+    iframe.onload = () => URL.revokeObjectURL(url);
+    updateStatusMessage("🌐 Live app executed in preview");
+  };
+  
+  window.closePreview = () => {
+    document.getElementById('previewModal').style.display = 'none';
+    const iframe = document.getElementById('previewFrame');
+    iframe.src = "about:blank";
+  };
+  
+  window.createNewProject = () => {
+    if(confirm("Start a fresh project? Current unsaved changes will be lost if not saved.")) {
+      editor.setValue(defaultHTML);
+      document.getElementById('projectName').value = "new_app";
+      updateStatusMessage("✨ New template ready");
+    }
+  };
+  
+  // Symbols bar generation
+  const symbols = ['{','}','(',')','[',']','<','>','/','=',':',';','"',"'",'!','+','-','*','#','%','&','|'];
+  const bar = document.getElementById('symbolBar');
+  symbols.forEach(sym => {
+    const btn = document.createElement('button');
+    btn.className = 'sym-btn';
+    btn.innerText = sym;
+    btn.onclick = () => {
+      const cursor = editor.getCursor();
+      editor.replaceRange(sym, cursor);
+      editor.focus();
+    };
+    bar.appendChild(btn);
+  });
+  
+  // Update statistics (lines, chars, links count)
+  function updateStats() {
+    const code = editor.getValue();
+    const lines = editor.lineCount();
+    const chars = code.length;
+    const linkCount = (code.match(/(href=|src=|<a\s+|<\/a>)/gi) || []).length;
+    document.getElementById('stats').innerHTML = `📄 Lines: ${lines} | 🔤 Chars: ${chars} | 🔗 Assets: ${linkCount}`;
+  }
+  
+  function updateStatusMessage(msg, isError = false) {
+    const statusDiv = document.getElementById('statusMsg');
+    statusDiv.innerHTML = isError ? `⚠️ ${msg}` : `✅ ${msg}`;
+    if(!isError) setTimeout(() => { if(document.getElementById('statusMsg').innerHTML.includes(msg)) updateStatusMessage("Ready"); }, 2500);
+  }
+  
+  document.getElementById('colorPicker').oninput = (e) => {
+    const hex = e.target.value;
+    editor.replaceSelection(hex);
+    editor.focus();
+    updateStatusMessage(`Inserted ${hex}`);
+  };
+  
+  window.toggleSidebar = () => document.getElementById('projectList').classList.toggle('active');
+  
+  // Global bindings to make functions accessible from HTML onclick
+  window.saveProjectToCloud = window.saveProjectToCloud;
+  window.deleteCloudProject = window.deleteCloudProject;
+  window.openCloudProject = window.openCloudProject;
+  window.formatCode = formatCode;
+  window.copyAll = copyAll;
+  window.selectAll = selectAll;
+  window.deleteAllCode = deleteAllCode;
+  window.toggleTheme = toggleTheme;
+  window.runLivePreview = runLivePreview;
+  window.closePreview = closePreview;
+  window.createNewProject = createNewProject;
+  
+  // auto stats on each change
+  editor.on("change", () => updateStats());
+  
+  // initial stats and ctrl+s indicator
+  updateStats();
+</script>
+</body>
+      </html>
